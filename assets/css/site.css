@@ -186,6 +186,12 @@ img { max-width: 100%; height: auto; display: block; }
 .article .caption { margin: -16px 0 28px; text-align: center; font-size: 14px; font-style: italic; color: var(--muted); }
 .article img + img { margin-top: 0; }
 
+.article .formula { padding-left: 24px; }
+.article img.phone { max-width: 360px; }
+
+.article .table-caption { margin: 28px 0 10px; }
+.article .table-caption + img { margin-top: 0; }
+
 @media (max-width: 760px) {
 	body { font-size: 16px; }
 	.container { padding: 0 16px; }

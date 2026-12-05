@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<title>Breakeven Breakaway: When Should PWHL Teams Take the Penalty Shot? - Trent Rice</title>
+	<link rel="preconnect" href="https://fonts.googleapis.com" />
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" />
+	<link rel="stylesheet" href="assets/css/site.css" />
+</head>
+<body>
+	<div class="container">
+		<header class="topbar">
+			<a href="index.html" class="name">Trent Rice</a>
+			<ul class="links">
+				<li><a href="index.html#projects">Projects</a></li>
+				<li><a href="https://github.com/TrentRice" target="_blank" rel="noopener">GitHub</a></li>
+				<li><a href="https://www.linkedin.com/in/trent-rice-7a2b5428a/" target="_blank" rel="noopener">LinkedIn</a></li>
+				<li><a href="mailto:trent.rice3@yahoo.com">Email</a></li>
+			</ul>
+		</header>
+
+		<main class="narrow">
+			<a href="index.html" class="back">&larr; All projects</a>
+			<header class="article-header">
+				<h1>Breakeven Breakaway: When Should PWHL Teams Take the Penalty Shot?</h1>
+				<ul class="tags"><li>Python</li><li>PyMC</li><li>Bayesian Modeling</li><li>Decision Analysis</li><li>PWHL</li></ul>
+				<div class="actions">
+					<a href="https://trentrice.github.io/pwhl-breakeven-breakaway/" target="_blank" rel="noopener">Try the calculator &rarr;</a>
+					<a href="https://github.com/TrentRice/pwhl-breakeven-breakaway" target="_blank" rel="noopener">View code on GitHub &rarr;</a>
+				</div>
+			</header>
+			<div class="hero"><img src="images/PWHLCalculator.png" alt="Breakeven Breakaway calculator" /></div>
+			<article class="article">
+<h3>Introduction</h3>
+<p>In its 2026&ndash;27 preseason, the Professional Women's Hockey League tried something no major hockey league had done. When a minor penalty is called in 3-on-3 overtime, the fouled team gets a choice. It can take the usual 4-on-3 power play, or it can send <strong>any shooter it wants</strong> in alone on the goalie for a penalty shot.</p>
+
+<p>It sounds like an easy call. A breakaway with your best shooter, game on the line. But a 4-on-3 power play in sudden-death overtime is also a very good chance to win, and a missed penalty shot gives the advantage straight back. So when is the shot actually the better choice? And does it depend on who's shooting, who's in net, or how much time is left?</p>
+
+<p>When the pilot began, nobody had a framework for this decision. The only public analysis, an article in <em>The Ice Garden</em> in November 2026, described how often overtime penalties happen. It didn't try to answer which option wins more often. The league also hasn't released results from the preseason overtime games, so there was no data from the rule itself to look at.</p>
+
+<p>This project is my answer. I built a decision model that computes the <strong>Breakeven Breakaway rate</strong>: the penalty-shot success probability above which the shot gives a better chance to win than the power play, for every second of overtime. Then I turned it into a calculator a coach could use on the bench.</p>
+
+<h3>Why It Matters</h3>
+<p>Overtime decides a lot of standings points in the PWHL. A regulation win is worth three points and an overtime or shootout win only two, so a team that gets overtime decisions right gains ground that adds up over a season. If the pilot becomes permanent, every team will face this choice, and the coach will have seconds to make it.</p>
+
+<p>The decision also matters for the league itself. The PWHL is evaluating whether to keep the rule, and the right question isn't only "is it exciting?" but "does it change who wins?" A model that says when the shot is the right call, and how much it's worth, gives both sides something concrete:</p>
+<ul>
+<li><strong>Coaches</strong> get an in-game rule of thumb.</li>
+<li><strong>The league</strong> gets evidence on what the rule actually does to overtime outcomes.</li>
+</ul>
+
+<h3>The Problem: Almost No Data</h3>
+<p>The hardest part of this project was not the math. It was that the event I wanted to study barely exists in the data.</p>
+<ul>
+<li><strong>Only nine PWHL games</strong> in league history have had a penalty called in overtime.</li>
+<li><strong>Only 10 in-game penalty shots</strong> have ever been taken in the PWHL.</li>
+<li><strong>The preseason pilot games</strong> have no overtime data available.</li>
+</ul>
+
+<p>A model trained on nine games would be guessing. So the core design decision was to <strong>borrow strength</strong>: to estimate each piece of the decision from a related situation where data is plentiful, and connect the pieces with probability.</p>
+<p class="caption table-caption">Table 1: How each piece of the decision was estimated by borrowing strength</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Piece of the decision</th><th>What I estimated it from</th></tr></thead>
+<tbody>
+<tr><td>How often a penalty shot scores</td><td>All <strong>287 PWHL shootout attempts</strong>, with an NHL-informed prior</td></tr>
+<tr><td>How often a 4-on-3 power play scores</td><td>The <strong>PWHL 5-on-4 rate</strong>, scaled by a 4-on-3 multiplier learned from <strong>11 NHL seasons</strong> of 3-on-3 overtime</td></tr>
+<tr><td>Who wins if neither option scores</td><td>A model of <strong>3-on-3 overtime scoring</strong> plus the <strong>shootout</strong></td></tr>
+</tbody>
+</table>
+</div>
+
+<h3>Collecting the Data</h3>
+<p><strong>PWHL data</strong> comes from the HockeyTech stats feed behind thepwhl.com: play-by-play, game summaries and shootout records for every regular-season game since the league began. I checked the league's terms before scraping, cached every response so nothing is downloaded twice, and kept all raw data out of the public repository. <strong>NHL data</strong> comes from the public NHL API through the <code>nhl-api-py</code> package: 11 seasons of play-by-play, from 2015&ndash;16, the first season of 3-on-3 overtime, through 2025&ndash;26.</p>
+
+<p>The most technical data problem was that <strong>the PWHL feed doesn't record game state</strong>. A penalty event tells you who went to the box, but not whether a team was actually on a power play at any given second. To find every power play, I wrote a strength-reconstruction engine that replays each game penalty by penalty and tracks:</p>
+<ul>
+<li>penalties stacking two in the box, with the third queued</li>
+<li>double minors, where a power-play goal ends only the first half</li>
+<li>power-play goals ending the earliest minor</li>
+<li>goalie pulls and swaps</li>
+<li>the 3-on-3 overtime strength rules</li>
+</ul>
+
+<p>The NHL data includes a game-state code, which let me check the engine's logic against a league where the answer is known.</p>
+<img src="images/PWHLPipeline.png" alt="Breakeven Breakaway pipeline: from raw play-by-play to a bench decision">
+<p class="caption">Figure 1: From raw play-by-play to a bench decision: data, three PyMC models, and the outputs</p>
+
+<h3>Three Models, One Decision</h3>
+<p>Each model is Bayesian, fit in PyMC, and returns posterior draws rather than single numbers. That matters, because the final answer is itself a probability: <em>how sure are we that the shot is the better choice?</em></p>
+
+<h4>1. Penalty-shot success</h4>
+<p>A <strong>hierarchical logistic model</strong> estimates each attempt's chance of scoring from a league-wide rate, a shooter effect and a goalie effect. Partial pooling is the key feature. A player with two shootout attempts and two goals is pulled strongly toward the league average, because two attempts say very little.</p>
+
+<p>Priors came in two stages. I fit the NHL first, using priors from outside knowledge only: a shootout success rate near one in three, and modest spreads for shooters and goalies. I then used the NHL posterior as the PWHL prior, deliberately <strong>widened</strong> to allow for differences between the leagues.</p>
+
+<p>The first result surprised me: <strong>shootout success is mostly luck</strong>. Once partial pooling separates skill from noise, the best and an average PWHL shooter differ by <strong>under three percentage points</strong>.</p>
+<img src="images/PWHLShooterVsGoalie.png" alt="Shooter vs goalie: how often the penalty shot beats the power play">
+<p class="caption">Figure 2: Shooter vs goalie: how often the penalty shot beats the power play, at 2:30 and 1:45 left in overtime</p>
+
+<h4>2. The 4-on-3 power play</h4>
+<p>The PWHL has played too few 4-on-3 power plays to estimate their scoring directly. So I modeled power-play scoring as a <strong>Poisson rate with an exposure offset</strong>: the PWHL's 5-on-4 scoring rate, multiplied by how much more dangerous a 4-on-3 is, learned from 11 NHL seasons of 3-on-3 overtime. The model also allows shorthanded goals against.</p>
+
+<p>The model also splits each power play at its first whistle. Under the PWHL's <strong>No Escape rule</strong>, a penalized team can't change its players until a stoppage, so the opening stretch could behave differently from the rest.</p>
+
+<h4>3. Overtime and the shootout</h4>
+<p>If neither the shot nor the power play scores, the game goes on. To value that, a <strong>piecewise-exponential hazard model</strong> describes 3-on-3 scoring as a rate that <strong>rises as overtime goes on</strong>, a shape learned from NHL overtime with the level set from the PWHL. If overtime ends tied, an <strong>exact shootout calculation</strong> takes over: every shooter's success probability against the opposing goalie, combined over five rounds with a Poisson-binomial distribution and then sudden death.</p>
+
+<h4>The decision</h4>
+<p>With those three pieces, the comparison is short. With <em>t</em> seconds left, a penalty shot that scores with probability <em>p</em> gives:</p>
+<p class="formula"><strong>P(win | shot) = p + (1 &minus; p) &middot; W<sub>0</sub>(t)</strong></p>
+<p>where W<sub>0</sub>(t) is the chance of winning from a tied game with <em>t</em> seconds left. The power play gives:</p>
+<p class="formula"><strong>P(win | power play) = P(PP goal) + P(no goal) &middot; W<sub>0</sub>(t &minus; d)</strong>, where d = min(2:00, t)</p>
+<p>Setting the two equal and solving for <em>p</em> gives the <strong>Breakeven Breakaway rate, p*(t)</strong>. I compute everything once per posterior draw, so the output is not just a recommendation but <strong>the share of draws in which the penalty shot is the better choice</strong>.</p>
+<img src="images/PWHLBreakeven.png" alt="When should a PWHL team take the penalty shot? Break-even rate through overtime">
+<p class="caption">Figure 3: The Breakeven Breakaway rate through overtime: above the blue line, take the penalty shot</p>
+
+<h3>Choosing the Model Without Fooling Myself</h3>
+<p>With this little data, the real danger wasn't a bad model but a lucky one: adding terms until something happens to fit the noise. So, as in <a href="project5.html">CHIRP</a>, <strong>I wrote the rules before running the tests</strong>. A new term stayed in a model only if it passed all three of these:</p>
+<ol>
+<li>It improved leave-one-out predictive accuracy (LOO) by at least 4 points.</li>
+<li>That improvement was more than twice its standard error.</li>
+<li>It also improved predictions on a held-out season.</li>
+</ol>
+
+<p>Every candidate was tested once:</p>
+<p class="caption table-caption">Table 2: Candidate model terms and the result of each test</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Candidate term</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>Home-ice advantage (penalty shots and overtime)</td><td>Rejected</td></tr>
+<tr><td>Shooter's regulation scoring skill</td><td>Rejected (real in the NHL, too small to confirm in the PWHL)</td></tr>
+<tr><td>Sudden-death pressure in shootouts</td><td>Rejected</td></tr>
+<tr><td>Team-specific power-play strength</td><td>Rejected</td></tr>
+<tr><td>A No Escape effect on power-play scoring</td><td>Rejected</td></tr>
+<tr><td>Team effects in overtime</td><td>Rejected</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>Rejecting all six was the right outcome. The home-ice term is a good example. It first entered by default and implied that home teams scored <strong>42%</strong> of PWHL overtime goals, a number driven by 14 of 43 goals. Put through the same rule as everything else, it failed in both leagues. Home share is now 50%.</p>
+
+<h3>Is a Penalty Shot Harder Than a Shootout Attempt?</h3>
+<p>One question deserved its own analysis. In the NHL, in-game penalty shots convert about <strong>3.2 points less often</strong> than shootout attempts. Is that because penalty shots are harder, or because of <strong>who takes them</strong>? In the NHL, the fouled player must shoot, and often that isn't a team's best shooter.</p>
+
+<p>This is a causal question, and shooter skill is a <strong>confounder</strong>: it affects both who ends up taking penalty shots and whether they score. The penalty-shot model blocks that path by estimating the gap alongside each shooter's and goalie's own effects. As a check, I refit it using only shooters who had taken both kinds of attempt, so each player is compared with themselves.</p>
+<p class="caption table-caption">Table 3: The NHL penalty-shot gap vs shootout attempts, raw and with shooter and goalie held fixed</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th></th><th>Gap vs. shootout</th></tr></thead>
+<tbody>
+<tr><td>Raw NHL gap</td><td><strong>3.2 points</strong></td></tr>
+<tr><td>Holding the shooter and goalie fixed</td><td><strong>2.6 points</strong> (90% range &minus;6.6 to +1.6)</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>Most of the gap survives, so it reflects the <strong>in-game situation</strong> (a fouled, often tired player shooting with no time to prepare), not only weaker shooters. Under the pilot rule, though, a coach can send a rested, chosen shooter. So, I report a bracket rather than one number:</p>
+<ul>
+<li><strong>Main case:</strong> no penalty-shot effect.</li>
+<li><strong>Cautious case:</strong> the full 2.6-point NHL effect, likely an upper bound.</li>
+</ul>
+
+<p>The data can't narrow it further, because almost no in-game penalty shots have been taken by a chosen shooter. The calculator lets you switch between the two.</p>
+
+<h3>Does It Work? Validation</h3>
+<p>A decision model is only worth trusting if its pieces predict things they weren't trained on. Three checks:</p>
+<p><strong>1. Held-out seasons.</strong> Each model was fit on earlier seasons and scored on a later one, never the other way around.</p>
+<p><strong>2. An out-of-sample NHL backtest.</strong> The NHL has <strong>580 overtime power plays</strong> with complete outcomes. For each of the 11 seasons, I refit the power-play and overtime models on the other ten and predicted that season's power plays. Every prediction came from a model that had never seen the game.</p>
+<p class="caption table-caption">Table 4: NHL backtest: predicted vs actual overtime power-play conversion by time left</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Time left when the penalty was called</th><th>Predicted conversion</th><th>Actual conversion</th></tr></thead>
+<tbody>
+<tr><td>2:00 or more</td><td>36%</td><td>38%</td></tr>
+<tr><td>1:00 &ndash; 2:00</td><td>29%</td><td>30%</td></tr>
+<tr><td>Under 1:00</td><td>10%</td><td>9%</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>The model reproduces how power-play conversion <strong>falls as overtime runs out</strong>, a pattern it was never tuned to match. It also beats a constant-rate baseline (Brier score <strong>0.205 vs 0.218</strong>).</p>
+<img src="images/PWHLBacktest.png" alt="NHL backtest: the model predicts OT power plays it never saw">
+<p class="caption">Figure 4: NHL backtest: predicted vs actual overtime power-play conversion on seasons the model never saw</p>
+
+<h3>Results</h3>
+<p><strong>The clock decides most of it.</strong> With two full minutes or more left, the whole power play fits, and the shot needs to score about <strong>31.5%</strong> of the time to match it for evenly matched teams. That's close to the average PWHL shooter's rate (about 30%), so it's a close call. Inside two minutes, overtime would end before a full power play does, the power play loses value every second, and the shot takes over. For an average shooter the crossover is about <strong>1:53</strong> in the main case and <strong>1:41</strong> in the cautious case. <strong>"Shoot inside about 1:00"</strong> held in every sensitivity case I tested.</p>
+
+<p><strong>Above two minutes, shootout strength tips it.</strong> If the power play doesn't score, the game drifts toward a shootout. A strong shootout team (Boston, with Aerin Frankel in net, wins about 53% against an average team) loses little from a scoreless power play, so it should lean toward the power play. A weaker shootout team should lean toward the shot.</p>
+
+<p><strong>Who shoots matters less than coaches might expect.</strong> Because shootout success is mostly luck, picking the "right" shooter moves the answer far less than the clock does.</p>
+
+<p><strong>The stakes.</strong> Late in overtime, the right call is worth up to <strong>13 points of win probability</strong>. In one real 2024 game, Boston was fouled with 11 seconds left and took the power play. The model says the shot would have been the clear choice. Of the eight real PWHL overtime power plays, the model would have taken the shot in three, all called with under 1:45 left. Across a season, though, overtime penalties are rare enough that the rule is worth only about <strong>0.01 standings points per team</strong>. It matters a lot when it happens, and it doesn't happen often.</p>
+<img src="images/PWHLDecisionCards.png" alt="Team decision cards: when should each team's best shooter take the penalty shot?">
+<p class="caption">Figure 5: Team decision cards: when each team's best shooter should take the penalty shot</p>
+<img src="images/PWHLCostOfChoice.png" alt="What the choice is worth: the cost of choosing wrong">
+<p class="caption">Figure 6: What the choice is worth: win probability gained or lost by taking the shot instead of the power play</p>
+
+<h3>Limitations</h3>
+<p>I want to be clear about what this model can and can't say:</p>
+<ul>
+<li><strong>Power-play scoring leans on the NHL.</strong> The PWHL has played too few 4-on-3s, so the multiplier comes from NHL overtime. The sensitivity analysis shows that "shoot inside about 1:30" depends on it: with a 25% stronger power play, that cutoff becomes a toss-up.</li>
+<li><strong>The penalty-shot penalty is a bracket, not a number.</strong> The data can't say how much of the in-game effect a rested, chosen shooter recovers.</li>
+<li><strong>Regular shootout shooters convert a bit more often than the model expects.</strong> That could be coaches knowing who's good, or luck in who becomes a regular. I report it and test it in the sensitivity analysis rather than tuning it away.</li>
+<li><strong>Untested players count as league average.</strong> Players with no PWHL shootout history get no individual effect.</li>
+<li><strong>No pilot data.</strong> Without released overtime results from the preseason pilot, the model hasn't been tested on the rule itself. When those games are released, they'll be the real test.</li>
+</ul>
+
+<h3>What I Left Behind</h3>
+<p><strong>An interactive calculator.</strong> Pick your team, your shooter and goalie, the opponent and their goalie, and the time left, and the page gives a plain-English answer: "<em>Take the penalty shot. Shoot with 1:46 or less left.</em>" It also gives the reason (<em>the shot needs to score 29% of the time, and Tapani scores about 31% against this goalie</em>) and a confidence label from "Clear call" to "Toss-up." It runs entirely in the browser from 500 posterior draws, including the full shootout calculation for any goalie pair. A test confirms that it matches the Python engine on 35 reference cases, and every deploy runs that check first.</p>
+<img src="images/PWHLDesktop.png" alt="Breakeven Breakaway calculator on desktop, with the numbers shown">
+<p class="caption">Figure 7: The calculator on desktop, with "Show the numbers" open</p>
+<img src="images/PWHLPhone.jpg" alt="Breakeven Breakaway calculator on a phone" class="phone">
+<p class="caption">Figure 8: The calculator on a phone</p>
+
+<p><strong>Fully reproducible code.</strong> The repository has every scraper, parser, model, figure and test under an MIT license, along with a written record of every modeling decision and the date it was made. Raw data isn't included, as the data terms require, but the scrapers rebuild it, and pinned requirements and fixed random seeds make the rest repeatable. <strong>61 automated tests</strong> check the parsers, the models and the calculator.</p>
+
+<p><strong>A teaching hook.</strong> The calculator works as a lesson in decision-making under uncertainty: move the slider across 2:00 and watch the answer flip, and the explanation change with it. A QR code on the poster links to it.</p>
+
+<h3>Conclusion</h3>
+<p>The PWHL handed teams a new decision without any way to make it well. The biggest lesson of this project was that <strong>scarce data doesn't mean no answer</strong>: it means building the answer from pieces you <em>can</em> measure and being honest about how uncertain the result is. Borrowing strength from shootouts and NHL overtime, setting the rules before looking at results, and validating on seasons the model never saw turned nine games into a usable decision rule.</p>
+
+<p>The answer itself is simple enough to say from the bench: <strong>with under two minutes left, take the shot. Before that, it's close, and it comes down to whether you'd rather be in a shootout.</strong></p>
+
+<p>The next step is the pilot's own data. When the PWHL releases its preseason overtime results, the model will finally be tested on the rule it was built for.</p>
+
+<p><em>Full project available on <a href="https://github.com/TrentRice/pwhl-breakeven-breakaway" target="_blank" rel="noopener">GitHub</a>. Try the calculator at <a href="https://trentrice.github.io/pwhl-breakeven-breakaway/" target="_blank" rel="noopener">trentrice.github.io/pwhl-breakeven-breakaway</a>.</em></p>
+			</article>
+		</main>
+
+		<footer class="footer">
+			<span>Trent Rice &middot; Boston, MA</span>
+			<a href="mailto:trent.rice3@yahoo.com">trent.rice3@yahoo.com</a>
+		</footer>
+	</div>
+</body>
+</html>

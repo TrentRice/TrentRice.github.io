@@ -45,6 +45,7 @@
 
 <p>Scraped data is only useful if it is right, so the pipeline treats validation as a gate. For each league, <strong>sixteen exact checks</strong> compare the data against itself. Period goals must add up to the final score. Every skater's points must equal goals plus assists. Most usefully, the score in each box score must match the score on both teams' schedule pages, which are separate pages and catch both scraping and parsing errors. If anything fails without an explanation, that league's database is not touched and keeps serving its last good data. The checks found nine rows, five in the men's data and four in the women's, where CHN's own pages disagree with each other; each one is documented with a link rather than silently "fixed."</p>
 <img src="images/CHIRPValidation.png" alt="CHIRP validation report">
+<p class="caption">Figure 1: Men's data validation report: box score vs schedule checks and checks within the box score</p>
 
 <p>The subtlest data problem was identity. Players change how their names are written ("Joseph" becomes "JJ"), transfer between schools, and appear under two spellings on the same team. I built a stable ID system that links players across seasons, matching them through CHN's own player IDs where possible and through name history when a player's record ends at one school and begins at another: <strong>177 men's and 57 women's transfers</strong> are linked that way. Teams need the same care, because programs change divisions. Four women's programs moved up to Division I between the two seasons, so D-I status is stored per season: a game against Franklin Pierce counts as a D-I game in 2026-27, but not in 2025-26, when the program was Division II.</p>
 
@@ -53,6 +54,7 @@
 
 <p>On top of the databases sits a <strong>FastAPI</strong> service with 21 read-only endpoints: teams, games, box scores, players, league leaders, recent form, win probabilities, rankings and the prediction log. Every endpoint serves either league through a single parameter (<code>?league=women</code>). Every connection is read-only and every request needs an API key. The dashboard never queries a database directly; it only talks to the API. That separation kept the modeling code, the data and the interface independent, so I could change one without breaking the others.</p>
 <img src="images/CHIRPArchitecture.png" alt="CHIRP architecture diagram">
+<p class="caption">Figure 2: CHIRP architecture: the nightly refresh for both leagues and the public site</p>
 
 <h3>Defining the Prediction Problem</h3>
 <p>The target is the same in both leagues: <strong>did the home team win?</strong> A few rules make it well defined:</p>
@@ -80,7 +82,9 @@
 <li><strong>Finishing is where the leagues differ.</strong> In the men's game, shooting percentage and PDO (shooting % plus save %) are mostly luck (r = 0.25 for shooting %). In the women's game they repeat (r = 0.48 and 0.42): finishing and goaltending talent vary more between women's teams.</li>
 </ul>
 <img src="images/CHIRPSkillVsLuck.png" alt="Men's hockey: which stats repeat between a team's odd and even games">
+<p class="caption">Figure 3: Men's hockey: which stats repeat between a team's odd and even games</p>
 <img src="images/CHIRPSkillVsLuckWomen.png" alt="Women's hockey: which stats repeat between a team's odd and even games">
+<p class="caption">Figure 4: Women's hockey: which stats repeat between a team's odd and even games</p>
 
 <p>That explained a result common to both leagues: <strong>season-to-date numbers beat recent form for every statistic</strong>. "Last five games" feels like it should matter, but it mostly measures luck.</p>
 
@@ -89,6 +93,7 @@
 <h3>The Models</h3>
 <p>Both models are <strong>L2-regularized logistic regressions</strong> of the same form:</p>
 <p><strong>Home win probability = logistic(team-strength inputs + home ice)</strong>, each team's season so far, home minus away.</p>
+<p class="caption table-caption">Table 1: The men's and women's models: inputs, weights and home-ice edge</p>
 <div class="table-wrap">
 <table>
 <thead><tr><th></th><th>Men's</th><th>Women's</th></tr></thead>
@@ -106,6 +111,7 @@
 
 <h3>Testing It Honestly</h3>
 <p>After each league's analysis, I <strong>froze the model</strong>: its coefficients are saved in a version-controlled model card, and the live code is tested to reproduce the frozen model exactly, to within floating-point rounding, on every test game. Then each model was tested on 2026-27 games it had never seen.</p>
+<p class="caption table-caption">Table 2: Model performance on the held-back end of 2025-26 and on unseen 2026-27 games</p>
 <div class="table-wrap">
 <table>
 <thead><tr><th></th><th>Men's</th><th>Women's</th></tr></thead>
@@ -116,8 +122,9 @@
 </table>
 </div>
 <img src="images/CHIRPModelRecord.png" alt="Men's model record headline metrics">
+<p class="caption">Figure 5: Men's model record: 248 graded games, 64% of winners picked, log loss 0.653</p>
 <img src="images/CHIRPModelRecordWomen.png" alt="Women's model record headline metrics">
-<p class="caption">The women's figures count only games where both teams had played at least six (the site's threshold for that model), the men's at least three.</p>
+<p class="caption">Figure 6: Women's model record: 180 graded games, 74% of winners picked, log loss 0.551. The women's figures count only games where both teams had played at least six (the site's threshold for that model), the men's at least three.</p>
 
 <p>The two leagues differ in an important way. Women's games are far more predictable, because the gaps between women's D-I teams are wider: in one game in three, a team takes over 60% of the shots. The women's model ranks games much better (AUC 0.75&ndash;0.78, against 0.64&ndash;0.67 for the men's).</p>
 
@@ -128,7 +135,9 @@
 
 <p>The Model record page groups logged games by the favorite's predicted chance and plots how often those favorites actually won. Points on the diagonal mean honest probabilities.</p>
 <img src="images/CHIRPCalibration.png" alt="Men's calibration chart">
+<p class="caption">Figure 7: Men's calibration: how often favorites won against their predicted chance</p>
 <img src="images/CHIRPCalibrationWomen.png" alt="Women's calibration chart">
+<p class="caption">Figure 8: Women's calibration: how often favorites won against their predicted chance</p>
 
 <p>So far both models are well calibrated in the middle range and lean overconfident with their strongest favorites. Men's favorites in the 65&ndash;80% range have won somewhat less often than predicted; women's favorites at about 88% have won about 78%. Each group holds only a few dozen games, though, where luck alone moves a point by several percentage points. I am watching rather than correcting: recalibrating on a few dozen games would be its own form of overfitting.</p>
 
@@ -144,13 +153,13 @@
 </ul>
 <img src="images/CHIRPTeamPage.png" alt="Men's Team tab: Denver's last 5 vs its season">
 <img src="images/CHIRPTeamPageGoalDifferential.png" alt="Men's goal differential against expected goals by game">
-<p class="caption">Men's Team tab: Denver's last 5 vs its season, and goal differential against expected goals</p>
+<p class="caption">Figure 9: Men's Team tab: Denver's last 5 vs its season, and goal differential against expected goals</p>
 <img src="images/CHIRPTeamPageWomen.png" alt="Women's Team tab: goal differential and shot share by game">
-<p class="caption">Women's Team tab: goal differential and shot share by game</p>
+<p class="caption">Figure 10: Women's Team tab: goal differential and shot share by game</p>
 <img src="images/CHIRPWinProbDetail.png" alt="Men's Win probability: BU vs Denver">
-<p class="caption">Men's Win probability: BU vs Denver, with what drives the number</p>
+<p class="caption">Figure 11: Men's Win probability: BU vs Denver, with what drives the number</p>
 <img src="images/CHIRPWinProbWomen.png" alt="Women's Win probability: BU vs Connecticut">
-<p class="caption">Women's Win probability: BU vs Connecticut, with what drives the number</p>
+<p class="caption">Figure 12: Women's Win probability: BU vs Connecticut, with what drives the number</p>
 
 <h3>Running Itself</h3>
 <p>The final piece was making the platform maintain itself at no cost. Every morning a <strong>GitHub Actions</strong> job runs the full pipeline (scrape, validate, load, predict, back up) for each league against a temporary database, and commits the results to a private data repository. The data stays private there, as the data-use terms require. Each league is saved on its own terms: if one league's validation fails, only that league keeps its last good data, and the other still updates. The public app on <strong>Streamlit Community Cloud</strong> downloads both leagues with a read-only token, starts its own private databases and API inside the app, and refreshes itself within minutes of each nightly run. Scheduled browser visits keep the free app from sleeping.</p>

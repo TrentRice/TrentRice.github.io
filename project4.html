@@ -39,6 +39,7 @@
 
 <h3>Defining the Classification Problem</h3>
 <p>The objective of this project is a binary classification: predicting whether a pitch results in a <strong>Whiff (1)</strong> or <strong>No Whiff (0)</strong>. A whiff is defined using Statcast’s specific event markers, specifically <code>swinging_strike</code> and <code>swinging_strike_blocked</code>.</p>
+<p class="caption table-caption">Table 1: Pitch outcome counts in the 2025 MLB season</p>
 <img src="images/UniqueOutcomeCount.png" alt="MLB Unique">
 <p>One of the primary hurdles in this analysis is the inherent class imbalance of the dataset. As seen in the distribution of outcomes from the 2025 MLB season, whiffs represent a small minority of total pitches, typically between 10% and 15%. The vast majority of pitches result in called strikes, balls, fouls, or balls in play. In a machine learning context, this imbalance is dangerous; a naive model could achieve 85% accuracy simply by predicting "No Whiff" every time. To combat this, the modeling process required specific architectural choices, including class weighting and post-hoc calibration.</p>
 
@@ -49,6 +50,7 @@
 <li><strong>Movement Profiles:</strong> I utilized <code>pfx_x</code> (horizontal movement) and <code>pfx_z</code> (vertical movement) to capture how much a pitch deviates from a straight line.</li>
 <li><strong>Context and Location:</strong> Whiff probability is highly contextual. I included <code>plate_x</code> and <code>plate_z</code> coordinates to map the pitch’s position in the zone, along with the count (balls and strikes).</li>
 </ul>
+<p class="caption table-caption">Table 2: Sample Statcast pitches with the features used by the models</p>
 <img src="images/WhiffCharecteristics.png" alt="MLB Whiff Char">
 <p>Because features like velocity and spin rate exist on vastly different numerical scales, I applied <code>StandardScaler</code> to all continuous inputs. This ensures the neural network treats each feature with appropriate weight, preventing high-magnitude variables from drowning out subtle movement data.</p>
 
@@ -56,6 +58,7 @@
 <p>To explore the complexity of pitch outcomes, I implemented and compared two distinct modeling architectures:</p>
 <ol>
 <li><strong>Logistic Regression (The Baseline):</strong> I began with a Logistic Regression model to establish a performance floor. This linear approach is highly interpretable and serves as a vital benchmark for more complex methods.</li>
+<p class="caption table-caption">Table 3: Baseline logistic regression metrics and classification report on the test set</p>
 <img src="images/LogRegResults.png" alt="MLB LogReg">
 <li><strong>Multi-Layer Perceptron (The Neural Network):</strong> The second model is a feedforward neural network (MLP) built using PyTorch. The architecture consists of an input layer, a hidden layer with ReLU activation, and an output layer producing a single logit. The MLP is designed to capture the non-linear "interdependencies" of pitching such as how a high spin rate might be highly effective at the top of the strike zone but detrimental at the bottom.</li>
 </ol>
@@ -112,6 +115,7 @@
     yields incremental gains in both discrimination and probability calibration.
   </p>
 <img src="images/LogRegVsMLP.png" alt="MLB LogReg vs MLP">
+<p class="caption">Figure 1: Logistic Regression vs MLP: ROC, precision-recall and calibration curves</p>
 <h3>The Necessity of Post-hoc Calibration</h3>
 <p>While the models were successful at ranking pitches by whiff probability, their raw outputs were not initially "honest" probabilities. Due to the class weighting used during training, the models were often over-confident, pushing predicted probabilities into ranges that did not match reality. This led to the most critical phase of the project: <strong>Post-hoc Calibration via Platt Scaling</strong>.</p>
 
@@ -119,8 +123,10 @@
 <ul>
 <li>The <strong>MLP Raw</strong> model had a Log Loss of <strong>0.58</strong>, indicating poor probabilistic alignment.</li>
 <img src="images/RawVsPosthoc.png" alt="MLB Raw vs Post-hoc">
+<p class="caption">Figure 2: Calibration on the test day, before and after Platt scaling</p>
 <li>After Platt Scaling, the <strong>MLP Calibrated</strong> model’s Log Loss dropped to <strong>0.39</strong>.</li>
 </ul>
+<p class="caption table-caption">Table 4: Test-day metrics for both models, raw and with Platt scaling</p>
 <img src="images/RawVsPosthocStats.png" alt="MLB Raw vs Post-hoc Stats">
 <h3>Practical Applications in Player Evaluation</h3>
 <p>The ability to generate a well-calibrated "Expected Whiff" (xWhiff) metric has three immediate applications in a Major League front office:</p>
